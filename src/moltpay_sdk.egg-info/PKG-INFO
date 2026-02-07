@@ -1,0 +1,401 @@
+Metadata-Version: 2.4
+Name: moltpay-sdk
+Version: 0.2.0
+Summary: Production-ready Python SDK for MoltPay protocol with retry, circuit breaker, and rate limiting
+Author-email: MoltPay <dev@moltpay.app>
+License: MIT
+Project-URL: Homepage, https://github.com/moltpay/moltpay-sdk-py
+Project-URL: Documentation, https://docs.moltpay.app/python-sdk
+Project-URL: Repository, https://github.com/moltpay/moltpay-sdk-py
+Project-URL: Issues, https://github.com/moltpay/moltpay-sdk-py/issues
+Keywords: moltpay,sdk,blockchain,agents,ethereum,solana,web3
+Classifier: Development Status :: 4 - Beta
+Classifier: Intended Audience :: Developers
+Classifier: License :: OSI Approved :: MIT License
+Classifier: Programming Language :: Python :: 3
+Classifier: Programming Language :: Python :: 3.10
+Classifier: Programming Language :: Python :: 3.11
+Classifier: Programming Language :: Python :: 3.12
+Classifier: Topic :: Software Development :: Libraries :: Python Modules
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+License-File: LICENSE
+Requires-Dist: pydantic>=2.5.0
+Requires-Dist: pydantic-settings>=2.1.0
+Requires-Dist: httpx>=0.25.0
+Requires-Dist: web3>=6.11.0
+Requires-Dist: websockets>=12.0
+Requires-Dist: uuid>=1.0
+Provides-Extra: dev
+Requires-Dist: pytest>=7.4.0; extra == "dev"
+Requires-Dist: pytest-asyncio>=0.21.0; extra == "dev"
+Requires-Dist: pytest-cov>=4.1.0; extra == "dev"
+Requires-Dist: black>=23.12.0; extra == "dev"
+Requires-Dist: ruff>=0.1.8; extra == "dev"
+Requires-Dist: mypy>=1.7.0; extra == "dev"
+Requires-Dist: types-requests>=2.31.0; extra == "dev"
+Provides-Extra: solana
+Requires-Dist: solana>=0.30.0; extra == "solana"
+Dynamic: license-file
+
+# moltpay-sdk-py
+
+> Python SDK for interacting with MoltPay protocol from Python applications
+
+[![PyPI version](https://badge.fury.io/py/moltpay-sdk.svg)](https://badge.fury.io/py/moltpay-sdk)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+## Overview
+
+`moltpay-sdk-py` is the official Python SDK for interacting with MoltPay protocol. It provides a clean, async-first API for managing agent accounts, sending payments, and enforcing policies.
+
+## Installation
+
+```bash
+# Basic installation
+pip install moltpay-sdk
+
+# With Solana support
+pip install moltpay-sdk[solana]
+
+# Development
+pip install moltpay-sdk[dev]
+```
+
+## Quick Start
+
+```python
+import asyncio
+from moltpay_sdk import MoltPaySDK, SDKConfig, Network, Currency, PaymentRequest
+
+async def main():
+    # Initialize SDK with API URL for full functionality
+    config = SDKConfig(
+        network=Network.TESTNET,
+        api_url="https://api.testnet.moltpay.app",  # Optional but recommended
+        rpc_urls={
+            "ethereum": "https://eth-sepolia.g.alchemy.com/v2/YOUR_KEY",
+            "solana": "https://api.testnet.solana.com",
+        },
+    )
+
+    sdk = MoltPaySDK(config)
+
+    # Create agent account (uses API if configured, otherwise local)
+    account = await sdk.create_agent_account(
+        agent_id="agent-123",
+        policy_config={
+            "per_transaction_limit": "100",
+            "allowed_recipients": ["agent-456"],
+        },
+    )
+
+    # Send payment (uses API if configured, falls back to chain adapter)
+    payment = await account.send_payment(
+        PaymentRequest(
+            recipient="agent-456",
+            amount="50",
+            currency=Currency.MPAY,
+        )
+    )
+
+    print(f"Payment sent: {payment.transaction_hash}")
+
+asyncio.run(main())
+```
+
+## Features
+
+- **Agent Account Management**: Create and manage agent accounts
+- **Multi-Chain Support**: Ethereum, Solana, and more
+- **Policy Enforcement**: Built-in policy validation
+- **Payment Streaming**: Continuous payment streams with configurable intervals
+- **Batch Payments**: Process multiple payments concurrently with retry logic
+- **Async/Await**: Full async support for high performance
+- **Type Safety**: Pydantic models for type validation
+
+## API Reference
+
+### SDK Initialization
+
+```python
+from moltpay_sdk import MoltPaySDK, SDKConfig, Network
+
+config = SDKConfig(
+    network=Network.TESTNET,
+    api_url="https://api.testnet.moltpay.app",  # Optional but recommended
+    rpc_urls={
+        "ethereum": "https://...",
+        "solana": "https://...",
+    },
+)
+
+sdk = MoltPaySDK(config)
+```
+
+### Account Operations
+
+```python
+# Create account
+account = await sdk.create_agent_account("agent-123")
+
+# Get account
+account = await sdk.get_agent_account("agent-123")
+
+# Get balance
+balance = await account.get_balance(Currency.MPAY)
+
+# Get all balances
+balances = await account.get_balances()
+```
+
+### Payment Operations
+
+```python
+from moltpay_sdk import PaymentRequest, Currency
+
+# Send payment
+result = await account.send_payment(
+    PaymentRequest(
+        recipient="agent-456",
+        amount="100",
+        currency=Currency.MPAY,
+        memo="Service payment",
+    )
+)
+```
+
+### Payment Streaming
+
+```python
+from moltpay_sdk import StreamManager, Currency
+
+# Get stream manager
+stream_manager = sdk.get_stream_manager()
+
+# Create payment stream: 1000 MPAY over 60 seconds, 1 second intervals
+stream = await stream_manager.create_stream(
+    from_agent="agent-123",
+    to_agent="agent-456",
+    amount="1000",
+    currency=Currency.MPAY,
+    duration=60,
+    interval=1,
+)
+
+# Check stream status
+status = stream.get_status()
+print(f"Stream status: {status['status']}")
+```
+
+### Batch Payments
+
+```python
+from moltpay_sdk import BatchPayment, PaymentRequest, Currency
+
+# Create batch processor
+batch = BatchPayment(account)
+
+# Prepare payments
+payments = [
+    PaymentRequest(recipient="agent-456", amount="10", currency=Currency.MPAY),
+    PaymentRequest(recipient="agent-789", amount="20", currency=Currency.MPAY),
+]
+
+# Send batch with retry
+result = await batch.send_batch_with_retry(payments, max_retries=3)
+print(f"Success: {result['success']}, Failed: {result['failed']}")
+```
+
+## Examples
+
+See the [`examples/`](examples/) directory for complete examples:
+
+- **Basic Usage**: Simple SDK usage
+- **Streaming**: Payment streaming example
+- **Batch Payments**: Batch payment processing
+
+Run examples:
+
+```bash
+python examples/basic_usage.py
+python examples/streaming.py
+python examples/batch_payments.py
+```
+
+## Development
+
+### Getting Started
+
+1. **Fork the repository** on GitHub
+2. **Clone your fork** locally:
+   ```bash
+   git clone https://github.com/your-username/moltpay-sdk-py.git
+   cd moltpay-sdk-py
+   ```
+3. **Create a branch** for your changes:
+   ```bash
+   git checkout -b feature/your-feature-name
+   ```
+
+### Setup Development Environment
+
+```bash
+# Clone repository
+git clone https://github.com/moltpay/moltpay-sdk-py.git
+cd moltpay-sdk-py
+
+# Create virtual environment
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+
+# Install dependencies
+pip install -e ".[dev]"
+
+# Run tests
+pytest
+
+# Format code
+black src tests
+
+# Lint
+ruff check src tests
+
+# Type check
+mypy src
+```
+
+### Code Style
+
+- Follow PEP 8
+- Use Black for formatting
+- Use Ruff for linting
+- Use type hints
+- Write docstrings
+
+### Making Changes
+
+1. **Write tests** for new features or bug fixes
+2. **Update documentation** if needed
+3. **Ensure all tests pass**: `pytest`
+4. **Ensure code quality**: `black . && ruff check . && mypy src`
+
+### Submitting Changes
+
+1. **Commit your changes**:
+
+   ```bash
+   git add .
+   git commit -m "Description of your changes"
+   ```
+
+   Use clear, descriptive commit messages following conventional commits format:
+   - `feat: add new feature`
+   - `fix: fix bug`
+   - `docs: update documentation`
+   - `test: add tests`
+   - `refactor: refactor code`
+
+2. **Push to your fork**:
+
+   ```bash
+   git push origin feature/your-feature-name
+   ```
+
+3. **Create a Pull Request** on GitHub with:
+   - Clear description of changes
+   - Reference to related issues (if any)
+   - Screenshots or examples (if applicable)
+
+## Security
+
+### Supported Versions
+
+| Version | Supported          |
+| ------- | ------------------ |
+| 0.1.x   | :white_check_mark: |
+
+### Security Best Practices
+
+#### Private Key Management
+
+- Never commit private keys to version control
+- Use environment variables or secure key storage
+- Rotate keys regularly
+- Use hardware wallets for production
+
+#### Input Validation
+
+- Always validate recipient addresses
+- Validate amount precision and limits
+- Sanitize all user inputs
+- Use type-safe APIs (Pydantic models)
+
+### Reporting a Vulnerability
+
+If you discover a security vulnerability, please email security@moltpay.app with:
+
+1. Description of the vulnerability
+2. Steps to reproduce
+3. Potential impact
+4. Suggested fix (if any)
+
+We will respond within 48 hours and work with you to fix the issue.
+
+### Known Security Considerations
+
+- ✅ Input validation implemented
+- ✅ Type-safe APIs (Pydantic)
+- ✅ Secure key handling patterns
+- ⚠️ External security audit recommended before production use
+
+## Changelog
+
+### [0.1.0] - 2024-02-04
+
+#### Added
+
+**Core Features**
+
+- **MoltPaySDK**: Main SDK class for initialization
+- **AgentAccount**: Agent account management and payment operations
+- **Multi-Chain Support**: Ethereum and Solana adapters
+- **Policy Enforcement**: Policy validation before transactions
+- **Payment Streaming**: Continuous payment streams with configurable intervals
+- **Batch Payments**: Process multiple payments concurrently with retry logic
+- **Async/Await**: Full async support for high performance
+
+**Chain Adapters**
+
+- **Ethereum Adapter**: Full Ethereum/EVM chain support
+- **Solana Adapter**: Solana blockchain integration
+- **Gas Estimation**: Automatic gas price estimation
+- **Transaction Confirmation**: Wait for transaction confirmation
+
+**Payment Features**
+
+- **Payment Streaming**: Create streams with duration and interval control
+- **Batch Processing**: Send multiple payments with concurrency control
+- **Retry Logic**: Automatic retry for failed batch payments
+
+**API Integration**
+
+- **API Client**: Full HTTP client for MoltPay API
+- **Automatic Fallback**: Falls back to chain adapters if API unavailable
+- **Error Handling**: Comprehensive error hierarchy
+- **Policy Violation Reporting**: Detailed violation information
+
+## Requirements
+
+- Python 3.10+
+- Async support (asyncio)
+
+## License
+
+MIT License - see [LICENSE](./LICENSE) for details.
+
+## Links
+
+- **Documentation**: https://docs.moltpay.app/python-sdk
+- **GitHub**: https://github.com/moltpay/moltpay-sdk-py
+- **Issues**: https://github.com/moltpay/moltpay-sdk-py/issues
